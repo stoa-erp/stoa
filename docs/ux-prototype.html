@@ -1,0 +1,773 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stoa · Interactive Core ERP, Guided Setup &amp; POS Prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --primary: #1D4ED8;
+  --primary-bright: #2563EB;
+  --primary-deep: #1E3A8A;
+  --primary-soft: #EFF6FF;
+  --primary-border: #BFDBFE;
+  --navy: #0B1528;
+  --navy-elev: #13213D;
+  --bg: #F8FAFC;
+  --card: #FFFFFF;
+  --ink: #0F172A;
+  --muted: #475569;
+  --subtle: #64748B;
+  --line: #E2E8F0;
+  --line-strong: #CBD5E1;
+  --ok: #10B981;
+  --ok-soft: #ECFDF5;
+  --warn: #F59E0B;
+  --warn-soft: #FFFBEB;
+  --bad: #EF4444;
+  --bad-soft: #FEF2F2;
+  --display: "Sora", ui-sans-serif, system-ui, sans-serif;
+  --body: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+  font-family: var(--body); line-height: 1.5; -webkit-font-smoothing: antialiased;
+}
+.num { font-variant-numeric: tabular-nums; }
+
+/* App Frame */
+.shell { display: grid; grid-template-columns: 256px 1fr; min-height: 100vh; }
+
+/* Dark Navy Sidebar */
+aside {
+  background: var(--navy); color: #E2E8F0; padding: 20px 14px;
+  display: flex; flex-direction: column; gap: 18px;
+  border-right: 1px solid rgba(255,255,255,0.06);
+}
+.brand-row {
+  display: flex; align-items: center; gap: 11px; padding: 2px 8px 14px;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+}
+.brand-row svg { width: 34px; height: 34px; flex-shrink: 0; }
+.brand-txt strong { font-family: var(--display); font-size: 20px; font-weight: 800; letter-spacing: -.03em; display: block; line-height: 1; color: #fff; }
+.brand-txt small { font-size: 11px; color: #94A3B8; font-family: var(--mono); }
+
+.suite-switch {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+  background: rgba(255,255,255,0.06); padding: 4px; border-radius: 10px;
+}
+.sw-btn {
+  appearance: none; border: 0; background: transparent; color: #94A3B8;
+  font-family: var(--body); font-size: 11.5px; font-weight: 700; padding: 6px 4px;
+  border-radius: 7px; cursor: pointer; transition: all .14s;
+}
+.sw-btn:hover { color: #fff; }
+.sw-btn.active { background: var(--primary); color: #fff; }
+
+.nav-label {
+  font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .1em;
+  color: #64748B; padding: 0 10px; margin-bottom: 5px;
+}
+.nav-col { display: flex; flex-direction: column; gap: 3px; }
+.nav-btn {
+  appearance: none; border: 0; background: transparent; color: #CBD5E1; width: 100%;
+  text-align: left; font-family: var(--body); font-size: 13px; font-weight: 500;
+  padding: 9px 11px; border-radius: 9px; cursor: pointer;
+  display: flex; align-items: center; justify-content: space-between; transition: all .14s;
+}
+.nav-btn:hover { background: rgba(255,255,255,0.07); color: #fff; }
+.nav-btn.active { background: var(--primary); color: #fff; font-weight: 700; }
+.badge {
+  font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+  background: rgba(96,165,250,0.18); color: #93C5FD;
+}
+.nav-btn.active .badge { background: rgba(255,255,255,0.22); color: #fff; }
+
+.setup-card {
+  margin-top: auto; background: var(--navy-elev); border: 1px solid rgba(96,165,250,0.2);
+  border-radius: 13px; padding: 14px; cursor: pointer; transition: border-color .15s;
+}
+.setup-card:hover { border-color: #60A5FA; }
+.setup-card strong { display: flex; justify-content: space-between; font-size: 12.5px; color: #fff; margin-bottom: 4px; }
+.setup-card span { display: block; font-size: 11.5px; color: #94A3B8; margin-bottom: 10px; }
+.bar { height: 6px; border-radius: 999px; background: rgba(255,255,255,0.12); overflow: hidden; }
+.bar i { display: block; height: 100%; background: #60A5FA; border-radius: 999px; transition: width .25s ease; }
+
+.tenant-foot {
+  font-size: 11px; color: #64748B; padding: 10px 8px 0;
+  border-top: 1px solid rgba(255,255,255,0.08); font-family: var(--mono);
+  display: flex; flex-direction: column; gap: 2px;
+}
+.tenant-foot b { color: #CBD5E1; font-family: var(--body); font-size: 12px; }
+
+/* Main Content Area */
+.main-wrap { display: flex; flex-direction: column; min-width: 0; }
+.topbar {
+  background: #fff; border-bottom: 1px solid var(--line); padding: 13px 28px;
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+}
+.domain-chip {
+  display: inline-flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: 12px;
+  color: var(--muted); background: var(--bg); border: 1px solid var(--line);
+  padding: 5px 11px; border-radius: 8px;
+}
+.domain-chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); display: inline-block; }
+.domain-chip .tier { font-family: var(--body); font-size: 10.5px; font-weight: 700; color: var(--primary); background: var(--primary-soft); padding: 1px 6px; border-radius: 5px; }
+
+.top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.btn {
+  appearance: none; border: 1px solid var(--line-strong); background: #fff; color: var(--ink);
+  font-family: var(--body); font-size: 12.5px; font-weight: 600; padding: 8px 13px;
+  border-radius: 9px; cursor: pointer; transition: all .14s;
+}
+.btn:hover { border-color: var(--primary); background: var(--primary-soft); }
+.btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+.btn.primary:hover { background: var(--primary-deep); }
+.btn.ok { background: var(--ok); border-color: var(--ok); color: #fff; }
+
+.content { padding: 26px 28px 64px; max-width: 1260px; width: 100%; }
+.view { display: none; }
+.view.active { display: block; }
+
+.page-h { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 22px; }
+.page-h h1 { font-family: var(--display); font-size: 26px; font-weight: 800; letter-spacing: -.03em; margin: 0 0 4px; }
+.page-h p { margin: 0; font-size: 13.5px; color: var(--muted); }
+
+/* Wizard Layout */
+.wiz-grid { display: grid; grid-template-columns: 310px 1fr; gap: 20px; align-items: start; }
+.step-list { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.step-item {
+  appearance: none; border: 1px solid transparent; background: transparent; width: 100%; text-align: left;
+  padding: 11px 12px; border-radius: 11px; cursor: pointer; display: flex; align-items: flex-start; gap: 11px;
+  font-family: var(--body); transition: all .14s;
+}
+.step-item:hover { background: var(--bg); }
+.step-item.active { background: var(--primary-soft); border-color: var(--primary-border); }
+.s-num {
+  width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center;
+  font-size: 11.5px; font-weight: 800; background: var(--line); color: var(--muted); margin-top: 1px;
+}
+.step-item.done .s-num { background: var(--ok); color: #fff; }
+.step-item.active .s-num { background: var(--primary); color: #fff; }
+.step-item strong { display: block; font-size: 13px; color: var(--ink); }
+.step-item small { display: block; font-size: 11.5px; color: var(--subtle); }
+
+.wiz-card {
+  background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 26px;
+  display: flex; flex-direction: column; gap: 20px;
+}
+.wiz-card h2 { font-family: var(--display); font-size: 20px; margin: 0 0 4px; letter-spacing: -.02em; }
+.wiz-card .sub { margin: 0; font-size: 13.5px; color: var(--muted); }
+
+.preset-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+.preset {
+  border: 1.5px solid var(--line); border-radius: 12px; padding: 15px; cursor: pointer;
+  background: #fff; transition: all .14s;
+}
+.preset:hover { border-color: var(--primary); }
+.preset.sel { border-color: var(--primary); background: var(--primary-soft); }
+.preset strong { display: block; font-size: 14px; margin-bottom: 4px; }
+.preset span { font-size: 12.5px; color: var(--muted); }
+
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.field { display: flex; flex-direction: column; gap: 5px; }
+.field label { font-size: 12px; font-weight: 700; color: var(--muted); }
+.field input, .field select {
+  padding: 9px 12px; border-radius: 9px; border: 1px solid var(--line-strong);
+  font-family: var(--body); font-size: 13.5px; color: var(--ink); background: #fff;
+}
+
+.toggle-list { display: flex; flex-direction: column; gap: 10px; }
+.toggle-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  padding: 13px 15px; border: 1px solid var(--line); border-radius: 11px; background: var(--bg);
+}
+.toggle-row strong { display: block; font-size: 13.5px; }
+.toggle-row small { font-size: 12px; color: var(--subtle); }
+.toggle-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--primary); cursor: pointer; }
+
+.wiz-foot {
+  display: flex; align-items: center; justify-content: space-between;
+  padding-top: 16px; border-top: 1px solid var(--line);
+}
+
+/* Dashboard Cards & Tables */
+.kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
+.kpi { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+.kpi small { display: block; font-size: 12px; color: var(--subtle); font-weight: 600; }
+.kpi strong { display: block; font-family: var(--display); font-size: 22px; font-weight: 800; letter-spacing: -.02em; margin: 5px 0; }
+.kpi .delta { font-size: 12px; font-weight: 600; color: var(--ok); }
+.kpi .delta.warn { color: #B45309; }
+
+.dash-grid { display: grid; grid-template-columns: 1.55fr 1fr; gap: 16px; }
+.card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+.card-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.card-h strong { font-size: 14.5px; }
+.card-h span { font-size: 12px; color: var(--primary); font-weight: 600; }
+
+table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.tbl th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--subtle); padding: 8px; border-bottom: 1px solid var(--line); }
+table.tbl td { padding: 10px 8px; border-bottom: 1px solid #F1F5F9; }
+.pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; display: inline-block; }
+.pill.ok { background: var(--ok-soft); color: #047857; }
+.pill.warn { background: var(--warn-soft); color: #B45309; }
+.pill.info { background: var(--primary-soft); color: var(--primary); }
+
+/* POS Interactive View */
+.pos-layout { display: grid; grid-template-columns: 1.35fr 1fr; gap: 18px; align-items: start; }
+.sku-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.sku-btn {
+  appearance: none; border: 1.5px solid var(--line); background: #fff; border-radius: 13px;
+  padding: 14px; text-align: left; cursor: pointer; font-family: var(--body);
+  display: flex; flex-direction: column; gap: 4px; transition: all .12s;
+}
+.sku-btn:hover { border-color: var(--primary); transform: translateY(-1px); }
+.sku-btn small { font-family: var(--mono); font-size: 10.5px; color: var(--subtle); }
+.sku-btn strong { font-size: 13.5px; color: var(--ink); }
+.sku-btn span { font-size: 13px; font-weight: 800; color: var(--primary); margin-top: 4px; }
+
+.cart-box { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+.cart-item { display: flex; justify-content: space-between; align-items: center; padding-bottom: 9px; border-bottom: 1px dashed var(--line); font-size: 13px; }
+.offline-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 14px; border-radius: 10px; font-size: 12.5px; font-weight: 600;
+  background: var(--ok-soft); color: #065F46; border: 1px solid #A7F3D0; margin-bottom: 16px;
+}
+.offline-bar.off { background: var(--warn-soft); color: #92400E; border-color: #FDE68A; }
+
+/* Marketplace Grid */
+.mkt-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+.plug { background: #fff; border: 1px solid var(--line); border-radius: 15px; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+.plug-top { display: flex; align-items: center; justify-content: space-between; }
+.plug-ico { width: 40px; height: 40px; border-radius: 10px; background: var(--primary-soft); color: var(--primary); display: grid; place-items: center; font-family: var(--display); font-weight: 800; font-size: 13px; }
+.scopes { display: flex; flex-wrap: wrap; gap: 5px; }
+.scope { font-family: var(--mono); font-size: 10.5px; color: var(--muted); background: var(--bg); border: 1px solid var(--line); padding: 2px 7px; border-radius: 5px; }
+
+/* MCP Drawer Modal */
+.modal-bg {
+  position: fixed; inset: 0; background: rgba(11,21,40,0.55); backdrop-filter: blur(4px);
+  display: none; align-items: center; justify-content: center; z-index: 90; padding: 20px;
+}
+.modal-bg.open { display: flex; }
+.modal {
+  background: #fff; border-radius: 18px; max-width: 560px; width: 100%; padding: 24px;
+  box-shadow: 0 24px 60px rgba(11,21,40,0.28); display: flex; flex-direction: column; gap: 14px;
+}
+.mcp-plan { background: var(--bg); border: 1px solid var(--line); border-radius: 11px; padding: 13px; font-family: var(--mono); font-size: 12px; color: var(--ink); line-height: 1.65; }
+
+@media (max-width: 1024px) {
+  .shell { grid-template-columns: 1fr; }
+  .wiz-grid, .dash-grid, .pos-layout, .mkt-grid { grid-template-columns: 1fr; }
+  .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <clipPath id="stoa-proto-clip">
+      <rect x="12" y="12" width="76" height="10" rx="2"/>
+      <path d="M18 26 H82 V33 C74 33 74 42 74 46 V65.5 L63 71.2 V44.5 C63 40 55.5 40 55.5 44.5 V75.1 L44.5 80.8 V44.5 C44.5 40 37 40 37 44.5 V84.7 L26 90.4 V46 C26 42 26 33 18 33 Z"/>
+    </clipPath>
+    <symbol id="stoa-dark" viewBox="0 0 100 100">
+      <g clip-path="url(#stoa-proto-clip)">
+        <rect width="100" height="100" fill="#FFFFFF"/>
+        <path d="M68 10 C64 40 50 64 20 82 L20 100 L100 100 L100 10 Z" fill="#60A5FA"/>
+      </g>
+    </symbol>
+    <symbol id="stoa-light" viewBox="0 0 100 100">
+      <g clip-path="url(#stoa-proto-clip)">
+        <rect width="100" height="100" fill="#2563EB"/>
+        <path d="M68 10 C64 40 50 64 20 82 L20 100 L100 100 L100 10 Z" fill="#1E3A8A"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="shell">
+  <aside>
+    <div class="brand-row">
+      <svg><use href="#stoa-dark"/></svg>
+      <div class="brand-txt">
+        <strong>Stoa</strong>
+        <small>Open Core · v0.1</small>
+      </div>
+    </div>
+
+    <div class="suite-switch">
+      <button class="sw-btn active" data-view="setup">Setup</button>
+      <button class="sw-btn" data-view="dashboard">Core</button>
+      <button class="sw-btn" data-view="pos">POS</button>
+    </div>
+
+    <div>
+      <div class="nav-label">Workspace</div>
+      <div class="nav-col">
+        <button class="nav-btn active" data-view="setup"><span>Guided Setup Wizard</span><span class="badge" id="navSetupBadge">4/7</span></button>
+        <button class="nav-btn" data-view="dashboard"><span>Finance &amp; Ops Overview</span></button>
+        <button class="nav-btn" data-view="pos"><span>Stoa POS Register</span><span class="badge">Plugin</span></button>
+        <button class="nav-btn" data-view="market"><span>Stoa Market</span><span class="badge" id="navPlugCount">2 Active</span></button>
+      </div>
+    </div>
+
+    <div class="setup-card" data-view="setup">
+      <strong><span>Onboarding Progress</span><span id="pctLabel">57%</span></strong>
+      <span id="setupHint">Finish remaining steps to lock opening balances &amp; go live.</span>
+      <div class="bar"><i id="progFill" style="width:57%"></i></div>
+    </div>
+
+    <div class="tenant-foot">
+      <b>Kopi Nusantara Group</b>
+      <span>erp.kopinusantara.id</span>
+      <span>Mode: Hybrid Pro · RLS Active</span>
+    </div>
+  </aside>
+
+  <div class="main-wrap">
+    <header class="topbar">
+      <div class="domain-chip">
+        <i></i>
+        <span>https://erp.kopinusantara.id</span>
+        <span class="tier">Custom Domain · Caddy TLS</span>
+      </div>
+      <div class="top-actions">
+        <button class="btn" id="openMcpBtn" type="button">Ask Stoa Pilot (MCP)</button>
+        <button class="btn primary" data-view="pos" type="button">Open POS Register</button>
+      </div>
+    </header>
+
+    <main class="content">
+      <!-- VIEW 1: GUIDED 7-STEP SETUP WIZARD -->
+      <section class="view active" id="view-setup">
+        <div class="page-h">
+          <div>
+            <h1>Guided Setup Wizard</h1>
+            <p>Get Retail &amp; F&amp;B accounting, Indonesian tax presets, stock, and POS live without blank-screen friction.</p>
+          </div>
+          <button class="btn ok" id="markAllDoneBtn" type="button">Quick-Complete Demo</button>
+        </div>
+
+        <div class="wiz-grid">
+          <div class="step-list" id="wizardSteps"></div>
+          <div class="wiz-card" id="wizardPanel"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: CORE ERP DASHBOARD -->
+      <section class="view" id="view-dashboard">
+        <div class="page-h">
+          <div>
+            <h1>Finance &amp; Operations Overview</h1>
+            <p>Real-time append-only double-entry ledger across branches · Currency: IDR (tabular numerals).</p>
+          </div>
+          <button class="btn primary" type="button" onclick="alert('Opens Draft Journal modal backed by /api/v1/ledger/journals')">+ New Journal Entry</button>
+        </div>
+
+        <div class="kpi-grid num">
+          <div class="kpi">
+            <small>Today's Gross Sales</small>
+            <strong>Rp 48.620.000</strong>
+            <span class="delta">▲ 14.2% vs yesterday</span>
+          </div>
+          <div class="kpi">
+            <small>Cash &amp; Bank Balance</small>
+            <strong>Rp 612.450.000</strong>
+            <span class="delta">BCA + Mandiri reconciled</span>
+          </div>
+          <div class="kpi">
+            <small>Active POS Registers</small>
+            <strong>6 / 6 Outlets</strong>
+            <span class="delta">Shift #108 synced · 0 errors</span>
+          </div>
+          <div class="kpi">
+            <small>Low Stock Ingredients</small>
+            <strong>3 Items</strong>
+            <span class="delta warn">Oat Milk, Arabica Bean, Cup 12oz</span>
+          </div>
+        </div>
+
+        <div class="dash-grid">
+          <div class="card">
+            <div class="card-h">
+              <strong>Consolidated General Ledger (Append-Only)</strong>
+              <span>PostgreSQL Trigger Protected</span>
+            </div>
+            <table class="tbl num">
+              <thead>
+                <tr><th>Ref</th><th>Source</th><th>Outlet</th><th>Debit / Credit</th><th>Status</th></tr>
+              </thead>
+              <tbody id="ledgerRows">
+                <tr>
+                  <td><code>JRN/26/11/0412</code></td>
+                  <td>POS Shift #108 (Auto)</td>
+                  <td>Kemang Flagship</td>
+                  <td><strong>Rp 9.420.000</strong></td>
+                  <td><span class="pill ok">Posted</span></td>
+                </tr>
+                <tr>
+                  <td><code>BILL/26/11/0198</code></td>
+                  <td>PT Roastery Nusantara</td>
+                  <td>Central Kitchen</td>
+                  <td><strong>Rp 14.800.000</strong></td>
+                  <td><span class="pill warn">Due 3d</span></td>
+                </tr>
+                <tr>
+                  <td><code>STK/26/11/0089</code></td>
+                  <td>Recipe BOM Auto-COGS</td>
+                  <td>All F&amp;B Outlets</td>
+                  <td><strong>Rp 5.910.000</strong></td>
+                  <td><span class="pill ok">Posted</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="card">
+            <div class="card-h">
+              <strong>Outlet P&amp;L Snapshot (MTD)</strong>
+              <span>Branch Comparison</span>
+            </div>
+            <table class="tbl num">
+              <thead><tr><th>Outlet</th><th>Revenue</th><th>Margin</th></tr></thead>
+              <tbody>
+                <tr><td>Kemang Flagship</td><td>Rp 218.400.000</td><td><span class="pill ok">34.2%</span></td></tr>
+                <tr><td>Menteng Retail</td><td>Rp 164.100.000</td><td><span class="pill ok">31.8%</span></td></tr>
+                <tr><td>Senopati Kiosk</td><td>Rp 98.750.000</td><td><span class="pill info">29.4%</span></td></tr>
+                <tr><td>Central Kitchen</td><td>Internal Cost</td><td><span class="pill warn">98% Util</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: STOA POS PLUGIN -->
+      <section class="view" id="view-pos">
+        <div class="page-h">
+          <div>
+            <h1>Stoa POS · Kemang Register #1</h1>
+            <p>First-party plugin dogfooding the Stoa Plugin SDK: offline-first queue + shift-level journal consolidation.</p>
+          </div>
+          <button class="btn" id="toggleOfflineBtn" type="button">Simulate Wi-Fi Drop</button>
+        </div>
+
+        <div class="offline-bar" id="offlineBanner">
+          <span id="offlineText">● Online · Synced with Stoa Core (Idempotency Keys Active)</span>
+          <span style="font-family:var(--mono);font-size:11.5px;" id="queueStat">Queued Offline Tickets: 0</span>
+        </div>
+
+        <div class="pos-layout">
+          <div class="sku-grid" id="skuGrid"></div>
+          <div class="cart-box num">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong>Current Ticket · Dine-In</strong>
+              <span class="pill info">Shift #109 Open</span>
+            </div>
+            <div id="cartLines" style="display:flex;flex-direction:column;gap:8px;min-height:110px;"></div>
+            <div style="border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px;font-size:13px;">
+              <div style="display:flex;justify-content:space-between;color:var(--muted);"><span>Subtotal</span><span id="subAmt">Rp 0</span></div>
+              <div style="display:flex;justify-content:space-between;color:var(--muted);"><span>PB1 Restaurant Tax (10%)</span><span id="taxAmt">Rp 0</span></div>
+              <div style="display:flex;justify-content:space-between;font-weight:800;font-size:16px;"><span>Total</span><span id="totAmt">Rp 0</span></div>
+            </div>
+            <button class="btn primary" id="chargeBtn" type="button" style="width:100%;padding:11px;">Charge Order (QRIS / Cash)</button>
+            <button class="btn" id="closeShiftBtn" type="button" style="width:100%;">Close Shift → Post 1 Consolidated Journal to Core</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: STOA MARKET -->
+      <section class="view" id="view-market">
+        <div class="page-h">
+          <div>
+            <h1>Stoa Market · Plugin Ecosystem</h1>
+            <p>Sandboxed WASM rules and isolated App Connectors. Zero core table mutations, explicit OAuth permission scopes.</p>
+          </div>
+          <span class="pill info">SDK License: MIT</span>
+        </div>
+
+        <div class="mkt-grid" id="marketGrid"></div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- MCP Assistant Modal (Human-in-the-Loop Preview) -->
+<div class="modal-bg" id="mcpModal">
+  <div class="modal">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <svg width="26" height="26"><use href="#stoa-light"/></svg>
+        <strong style="font-family:var(--display);font-size:17px;">Stoa Pilot · MCP Setup Assistant</strong>
+      </div>
+      <button class="btn" id="closeMcpBtn" type="button">Close</button>
+    </div>
+    <p style="margin:0;font-size:13px;color:var(--muted);">
+      Human-in-the-loop rule: Stoa Pilot calls read/draft MCP tools scoped by your RBAC role and prepares a reviewable plan—nothing is posted until you approve.
+    </p>
+    <div class="mcp-plan">
+      &gt; User: "Set up 2 coffee outlets, SAK EMKM COA, and PB1 10%"<br>
+      [MCP] setup.apply_coa_template(preset="id_sak_emkm_fnb")<br>
+      [MCP] tax.configure(name="PB1", rate=0.10, inclusive=false)<br>
+      [MCP] master.create_branch(code="KMG", warehouse="WH-KMG")<br>
+      [MCP] master.create_branch(code="MNT", warehouse="WH-MNT")<br>
+      <span style="color:#047857;font-weight:700;">Status: Draft batch ready for owner approval (0 mutations committed).</span>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;">
+      <button class="btn" id="cancelMcpBtn" type="button">Discard Draft</button>
+      <button class="btn primary" id="approveMcpBtn" type="button">Approve &amp; Apply Draft</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const STEPS = [
+  { id: 1, title: 'Business Type Preset', sub: 'Retail, F&B, or Hybrid defaults', done: true },
+  { id: 2, title: 'Company & Fiscal Year', sub: 'Legal entity, NPWP, currency IDR', done: true },
+  { id: 3, title: 'Indonesian COA (SAK EMKM)', sub: '64 accounts mapped for F&B/Retail', done: true },
+  { id: 4, title: 'Tax & Service Presets', sub: 'PPN 11%, PB1 10%, Service 5%', done: true },
+  { id: 5, title: 'Outlets & Warehouses', sub: 'Default stock location per branch', done: false },
+  { id: 6, title: 'Products & Opening Stock', sub: 'CSV/Excel dry-run importer + BOM', done: false },
+  { id: 7, title: 'Activate Stoa POS Plugin', sub: 'Assign registers, printers & QRIS', done: false }
+];
+
+const SKUS = [
+  { code: 'FNB-001', tag: 'Recipe BOM', name: 'Es Kopi Susu Gula Aren', price: 28000 },
+  { code: 'FNB-014', tag: 'Modifier', name: 'Matcha Oat Latte', price: 36000 },
+  { code: 'RTL-088', tag: 'Barcode', name: 'House Blend 250g', price: 95000 },
+  { code: 'FNB-021', tag: 'Bakery', name: 'Butter Croissant', price: 26000 },
+  { code: 'RTL-092', tag: 'Variant', name: 'Tumbler Matte 350ml', price: 185000 },
+  { code: 'FNB-009', tag: 'Seasonal', name: 'Cold Brew Citrus', price: 32000 }
+];
+
+const PLUGINS = [
+  { id: 'pos', ico: 'POS', name: 'Stoa Retail & F&B POS', runtime: 'APP CONNECTOR · 1ST-PARTY', desc: 'Offline-first register, recipe BOM deduction, shift-level ledger consolidation.', scopes: ['inventory:read', 'pos.shift:write', 'journal:create_draft'], installed: true },
+  { id: 'tax', ico: 'TAX', name: 'e-Faktur & Coretax Indonesia', runtime: 'WASM SANDBOX (32MB)', desc: 'NPWP validation, PPN 11% XML generator, monthly Indonesian tax export.', scopes: ['invoices:read', 'contacts:read', 'storage:plugin_bucket'], installed: true },
+  { id: 'del', ico: 'DEL', name: 'GoFood & GrabFood Sync', runtime: 'APP CONNECTOR', desc: 'Pull delivery orders into POS queue and auto-reconcile platform commissions.', scopes: ['pos.orders:write', 'products:read'], installed: false },
+  { id: 'wa',  ico: 'WA',  name: 'WhatsApp Digital Receipts & Loyalty', runtime: 'WASM + UI SLOT', desc: 'Send paperless thermal receipts via WhatsApp and track customer points.', scopes: ['pos.receipts:read', 'contacts:write'], installed: false }
+];
+
+let activeStep = 5;
+let preset = 'hybrid';
+let cart = [{ ...SKUS[0], qty: 2 }, { ...SKUS[2], qty: 1 }];
+let offline = false;
+let offlineQueue = 0;
+let shiftTotal = 9420000;
+
+const fmtRp = n => 'Rp ' + n.toLocaleString('id-ID');
+
+function switchView(viewId) {
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + viewId));
+  document.querySelectorAll('[data-view]').forEach(el => {
+    if (el.classList.contains('nav-btn') || el.classList.contains('sw-btn')) {
+      el.classList.toggle('active', el.dataset.view === viewId);
+    }
+  });
+}
+
+document.querySelectorAll('[data-view]').forEach(el => {
+  el.addEventListener('click', () => switchView(el.dataset.view));
+});
+
+function renderWizard() {
+  const doneCount = STEPS.filter(s => s.done).length;
+  const pct = Math.round((doneCount / STEPS.length) * 100);
+  document.getElementById('navSetupBadge').textContent = `${doneCount}/${STEPS.length}`;
+  document.getElementById('pctLabel').textContent = `${pct}%`;
+  document.getElementById('progFill').style.width = `${pct}%`;
+
+  const list = document.getElementById('wizardSteps');
+  list.innerHTML = STEPS.map(s => `
+    <button class="step-item ${s.done ? 'done' : ''} ${s.id === activeStep ? 'active' : ''}" data-step="${s.id}" type="button">
+      <span class="s-num">${s.done ? '✓' : s.id}</span>
+      <div><strong>${s.title}</strong><small>${s.sub}</small></div>
+    </button>
+  `).join('');
+  list.querySelectorAll('[data-step]').forEach(b => {
+    b.onclick = () => { activeStep = Number(b.dataset.step); renderWizard(); };
+  });
+
+  const cur = STEPS.find(s => s.id === activeStep);
+  const panel = document.getElementById('wizardPanel');
+
+  let bodyHtml = '';
+  if (activeStep === 1) {
+    bodyHtml = `
+      <div class="preset-grid">
+        ${[
+          ['hybrid', 'Hybrid Retail + F&B', 'Recipe BOM + barcodes, PB1/PPN, central kitchen & outlet transfers.'],
+          ['fnb', 'F&B / Cafe & Restaurant', 'Modifiers, recipe ingredient COGS, shift cash reconciliation.'],
+          ['retail', 'Retail & Mini-Mart', 'Multi-UoM (box -> pcs), barcode scanning, variants & price tiers.'],
+          ['trading', 'General Trading B2B', 'Order-to-cash, procure-to-pay, AR/AP aging, PPN 11% invoicing.']
+        ].map(([id, t, d]) => `
+          <div class="preset ${preset === id ? 'sel' : ''}" onclick="preset='${id}';renderWizard()">
+            <strong>${t}</strong><span>${d}</span>
+          </div>
+        `).join('')}
+      </div>`;
+  } else if (activeStep === 2 || activeStep === 5) {
+    bodyHtml = `
+      <div class="form-grid">
+        <div class="field"><label>${activeStep === 2 ? 'Legal Company Name' : 'Primary Outlet Name'}</label><input value="${activeStep === 2 ? 'PT Kopi Nusantara Sejahtera' : 'Kemang Flagship Store'}"></div>
+        <div class="field"><label>${activeStep === 2 ? 'NPWP (Optional for UMKM)' : 'Default Stock Warehouse'}</label><input value="${activeStep === 2 ? '09.412.881.2-014.000' : 'WH-KMG-01 (Kemang Bar & Store)'}"></div>
+        <div class="field"><label>${activeStep === 2 ? 'Base Currency' : 'Branch Type'}</label><select><option>${activeStep === 2 ? 'IDR — Indonesian Rupiah' : 'Outlet (Retail + F&B)'}</option></select></div>
+        <div class="field"><label>${activeStep === 2 ? 'Fiscal Year Start' : 'Central Kitchen Link'}</label><select><option>${activeStep === 2 ? 'January (Calendar Year)' : 'WH-CK-01 (Central Kitchen)'}</option></select></div>
+      </div>`;
+  } else {
+    bodyHtml = `
+      <div class="toggle-list">
+        <label class="toggle-row"><div><strong>Indonesian SAK EMKM Chart of Accounts (64 Accounts)</strong><small>Pre-mapped Revenue, COGS, Cash/QRIS Clearing, Inventory, and Tax Payable.</small></div><input type="checkbox" checked></label>
+        <label class="toggle-row"><div><strong>PB1 Restaurant Tax (10%) &amp; PPN (11%)</strong><small>Automatically splits tax liability lines during POS shift consolidation.</small></div><input type="checkbox" checked></label>
+        <label class="toggle-row"><div><strong>Enable Stoa POS Plugin (Offline-First Register)</strong><small>1 register included free in Community Open Core; unlimited transactions.</small></div><input type="checkbox" checked></label>
+      </div>`;
+  }
+
+  panel.innerHTML = `
+    <div>
+      <span class="pill info">Step ${cur.id} of ${STEPS.length}</span>
+      <h2 style="margin-top:10px;">${cur.title}</h2>
+      <p class="sub">${cur.sub}</p>
+    </div>
+    ${bodyHtml}
+    <div class="wiz-foot">
+      <button class="btn" type="button" ${activeStep === 1 ? 'disabled' : ''} onclick="activeStep=Math.max(1,activeStep-1);renderWizard()">← Previous</button>
+      <div style="display:flex;gap:8px;">
+        <button class="btn primary" type="button" onclick="completeCurrentStep()">${cur.done ? 'Next Step →' : 'Save &amp; Mark Complete →'}</button>
+      </div>
+    </div>
+  `;
+}
+
+window.completeCurrentStep = () => {
+  const cur = STEPS.find(s => s.id === activeStep);
+  cur.done = true;
+  if (activeStep < STEPS.length) activeStep++;
+  else switchView('dashboard');
+  renderWizard();
+};
+
+document.getElementById('markAllDoneBtn').onclick = () => {
+  STEPS.forEach(s => s.done = true);
+  renderWizard();
+};
+
+/* POS Logic */
+function renderPOS() {
+  const g = document.getElementById('skuGrid');
+  g.innerHTML = SKUS.map((s, idx) => `
+    <button class="sku-btn" type="button" onclick="addCart(${idx})">
+      <small>${s.code} · ${s.tag}</small>
+      <strong>${s.name}</strong>
+      <span class="num">${fmtRp(s.price)}</span>
+    </button>
+  `).join('');
+
+  const lines = document.getElementById('cartLines');
+  lines.innerHTML = cart.length === 0
+    ? '<div style="color:var(--subtle);font-size:13px;padding:18px 0;text-align:center;">Click any SKU on the left to build an order.</div>'
+    : cart.map(item => `
+        <div class="cart-item">
+          <div><strong>${item.qty}× ${item.name}</strong></div>
+          <strong>${fmtRp(item.price * item.qty)}</strong>
+        </div>
+      `).join('');
+
+  const sub = cart.reduce((a, b) => a + b.price * b.qty, 0);
+  const tax = Math.round(sub * 0.10);
+  document.getElementById('subAmt').textContent = fmtRp(sub);
+  document.getElementById('taxAmt').textContent = fmtRp(tax);
+  document.getElementById('totAmt').textContent = fmtRp(sub + tax);
+
+  const bar = document.getElementById('offlineBanner');
+  bar.classList.toggle('off', offline);
+  document.getElementById('offlineText').textContent = offline
+    ? '▲ Offline Mode · Selling uninterrupted using local IndexedDB queue'
+    : '● Online · Synced with Stoa Core (Idempotency Keys Active)';
+  document.getElementById('queueStat').textContent = `Queued Offline Tickets: ${offlineQueue}`;
+}
+
+window.addCart = idx => {
+  const sku = SKUS[idx];
+  const found = cart.find(x => x.code === sku.code);
+  if (found) found.qty++;
+  else cart.push({ ...sku, qty: 1 });
+  renderPOS();
+};
+
+document.getElementById('toggleOfflineBtn').onclick = () => {
+  offline = !offline;
+  if (!offline && offlineQueue > 0) offlineQueue = 0;
+  document.getElementById('toggleOfflineBtn').textContent = offline ? 'Reconnect Wi-Fi & Sync' : 'Simulate Wi-Fi Drop';
+  renderPOS();
+};
+
+document.getElementById('chargeBtn').onclick = () => {
+  if (!cart.length) return;
+  const sub = cart.reduce((a, b) => a + b.price * b.qty, 0);
+  shiftTotal += Math.round(sub * 1.1);
+  if (offline) offlineQueue++;
+  cart = [];
+  renderPOS();
+};
+
+document.getElementById('closeShiftBtn').onclick = () => {
+  const tbody = document.getElementById('ledgerRows');
+  const tr = document.createElement('tr');
+  tr.innerHTML = `
+    <td><code>JRN/26/11/0413</code></td>
+    <td>POS Shift #109 (Consolidated)</td>
+    <td>Kemang Flagship</td>
+    <td><strong>${fmtRp(shiftTotal)}</strong></td>
+    <td><span class="pill ok">Posted</span></td>`;
+  tbody.prepend(tr);
+  switchView('dashboard');
+};
+
+/* Marketplace */
+function renderMarket() {
+  const activeCount = PLUGINS.filter(p => p.installed).length;
+  document.getElementById('navPlugCount').textContent = `${activeCount} Active`;
+  document.getElementById('marketGrid').innerHTML = PLUGINS.map((p, i) => `
+    <article class="plug">
+      <div class="plug-top">
+        <div class="plug-ico">${p.ico}</div>
+        <span class="pill info">${p.runtime}</span>
+      </div>
+      <div>
+        <strong style="font-size:15px;">${p.name}</strong>
+        <p style="margin:4px 0 0;font-size:13px;color:var(--muted);">${p.desc}</p>
+      </div>
+      <div class="scopes">${p.scopes.map(s => `<span class="scope">${s}</span>`).join('')}</div>
+      <div style="margin-top:auto;padding-top:10px;border-top:1px solid #F1F5F9;display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-size:12px;color:var(--subtle);">${p.installed ? 'Enabled for tenant' : 'Ed25519 Verified'}</span>
+        <button class="btn ${p.installed ? '' : 'primary'}" type="button" onclick="togglePlug(${i})">${p.installed ? 'Installed ✓' : '1-Click Install'}</button>
+      </div>
+    </article>
+  `).join('');
+}
+
+window.togglePlug = i => { PLUGINS[i].installed = !PLUGINS[i].installed; renderMarket(); };
+
+/* MCP Modal */
+const modal = document.getElementById('mcpModal');
+document.getElementById('openMcpBtn').onclick = () => modal.classList.add('open');
+document.getElementById('closeMcpBtn').onclick = () => modal.classList.remove('open');
+document.getElementById('cancelMcpBtn').onclick = () => modal.classList.remove('open');
+document.getElementById('approveMcpBtn').onclick = () => {
+  STEPS.forEach(s => s.done = true);
+  modal.classList.remove('open');
+  renderWizard();
+  switchView('dashboard');
+};
+
+renderWizard();
+renderPOS();
+renderMarket();
+</script>
+</body>
+</html>

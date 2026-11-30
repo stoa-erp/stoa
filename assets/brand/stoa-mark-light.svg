@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
+  <defs>
+    <clipPath id="stoa-v1-clip-light">
+      <rect x="12" y="12" width="76" height="10" rx="2"/>
+      <path d="M18 26 H82 V33 C74 33 74 42 74 46 V65.5 L63 71.2 V44.5 C63 40 55.5 40 55.5 44.5 V75.1 L44.5 80.8 V44.5 C44.5 40 37 40 37 44.5 V84.7 L26 90.4 V46 C26 42 26 33 18 33 Z"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#stoa-v1-clip-light)">
+    <rect x="0" y="0" width="100" height="100" fill="#2563EB"/>
+    <path d="M68 10 C64 40 50 64 20 82 L20 100 L100 100 L100 10 Z" fill="#1E3A8A"/>
+  </g>
+</svg>

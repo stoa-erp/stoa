@@ -1,0 +1,35 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+license.json
+license.stoa
+
+# Go build & test artifacts
+/bin/
+backend/bin/
+*.exe
+*.out
+coverage.txt
+
+# Node / Frontend
+node_modules/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+
+# Local data & logs
+tmp/
+.tmp/
+*.log
+pgdata/
+rustfs-data/
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

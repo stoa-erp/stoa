@@ -1,0 +1,24 @@
+GNU AFFERO GENERAL PUBLIC LICENSE
+Version 3, 19 November 2007
+
+Copyright (C) 2026 Stoa Contributors
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published
+by the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0.en.html>.
+
+---
+Dual-Licensing & SDK Notice:
+- Code under `sdk/` is licensed separately under the MIT License (`sdk/LICENSE`)
+  to enable third-party open-source and commercial plugin development.
+- Commercial Pro and Enterprise licenses for self-hosted deployments and
+  managed SaaS offerings are available separately from Stoa.

@@ -1,0 +1,17 @@
+.git
+.gitignore
+.env
+.env.*
+*.key
+*.pem
+license.json
+docs/
+assets/
+plugins/
+frontend/node_modules
+frontend/dist
+tmp/
+*.log
+README.md
+CHANGELOG.md
+AGENTS.md

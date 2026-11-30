@@ -1,0 +1,39 @@
+{
+  "$schema": "https://stoa.id/schemas/stoa-plugin.v1.json",
+  "id": "id.stoa.efaktur-coretax",
+  "name": "e-Faktur & Coretax Indonesia",
+  "version": "1.0.0",
+  "author": "Stoa Official",
+  "license": "Commercial",
+  "runtime": "wasm",
+  "entry": "dist/plugin.wasm",
+  "limits": {
+    "max_memory_mb": 32,
+    "timeout_ms": 250
+  },
+  "permissions": [
+    "invoices:read",
+    "contacts:read",
+    "storage:write_plugin_bucket"
+  ],
+  "hooks": [
+    "invoice.before_post",
+    "tax.export_monthly"
+  ],
+  "ui_slots": [
+    {
+      "slot": "sidebar.plugins",
+      "label": "e-Faktur Coretax",
+      "route": "/plugins/coretax"
+    },
+    {
+      "slot": "invoice.actions",
+      "label": "Export Coretax XML",
+      "action": "export_xml"
+    }
+  ],
+  "mcp_tools": [
+    "coretax.validate_npwp",
+    "coretax.generate_monthly_xml"
+  ]
+}
