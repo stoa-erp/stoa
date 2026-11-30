@@ -103,8 +103,8 @@ jobs:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # stdin: line 1 = registry token (never on the command line), then the migrations.
-          { printf '%s\n' "$GHCR_TOKEN"; tar -czf - backend/migrations; } \
+          # stdin: the registry token, so it never shows up on a command line.
+          printf '%s\n' "$GHCR_TOKEN" \
             | ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes \
                 -o ConnectTimeout=20 "stoa-deploy@${DEPLOY_HOST}" "deploy ${IMAGE_REF} ${GITHUB_SHA}"
       - name: Smoke test through the tunnel

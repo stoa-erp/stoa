@@ -45,7 +45,7 @@ Every tenant-owned table in [00001_m1_foundation.sql](../backend/migrations/0000
 ### Mandatory Database Role Hygiene
 - Never connect the Go app as a PostgreSQL `SUPERUSER` or `BYPASSRLS` role. Superusers silently bypass RLS even with `FORCE ROW LEVEL SECURITY`.
 - Migrations run under the admin role (`stoa_admin`).
-- Runtime application connections use `stoa_app` (`NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`), provisioned by [02-create-app-role.sh](../deploy/postgres-init/02-create-app-role.sh) with `SELECT, INSERT, UPDATE, DELETE` on mutable tables, `SELECT, INSERT` only on `stock_moves` and `audit_logs`, and no `TRUNCATE` grants.
+- Runtime application connections use `stoa_app` (`NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`), created or updated by `stoa migrate up` after each migration run, with `SELECT, INSERT, UPDATE, DELETE` on mutable tables, `SELECT, INSERT` only on `stock_moves` and `audit_logs`, and no `TRUNCATE` grants.
 - Pre-auth host lookup in `shared_cell` mode calls `stoa_resolve_verified_host(hostname)`, a narrow `SECURITY DEFINER` function returning only `(tenant_id, deploy_mode)` for verified domains.
 
 ### Transaction Wrapper Pattern (`db.WithTenantTx`)
@@ -93,6 +93,7 @@ Every third-party Go module must pass `dependency-check` before entering `backen
 |---|---|---|
 | HTTP Router + OpenAPI 3.1 | `github.com/go-chi/chi/v5` + `github.com/danielgtaylor/huma/v2` | Typed structs -> OpenAPI + MCP schema generation |
 | PostgreSQL Driver | `github.com/jackc/pgx/v5` | Native Postgres protocol, `pgxpool`, `numeric` support |
+| Migrations | `github.com/pressly/goose/v3` | SQL migrations embedded in the binary, `stoa migrate up\|status\|baseline`, Postgres advisory lock |
 | Transactional Queue | `github.com/riverqueue/river` | Postgres-backed jobs & outbox, zero Redis/Kafka required |
 | S3 Storage (RustFS) | `github.com/aws/aws-sdk-go-v2/service/s3` | Pure standard S3 API with `UsePathStyle: true` for RustFS |
 | WASM Plugin Sandbox | `github.com/tetratelabs/wazero` | Pure Go WebAssembly runtime, zero CGo |

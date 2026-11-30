@@ -36,8 +36,7 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: ${{ env.GO_VERSION }}
-          # No go.sum yet (zero dependencies); turn caching on once one exists.
-          cache: false
+          cache-dependency-path: backend/go.sum
       - name: Go version matches Dockerfile
         run: grep -q "^FROM golang:${GO_VERSION}-" ../deploy/Dockerfile
       - name: gofmt
@@ -48,6 +47,87 @@ jobs:
       - run: go test -race ./...
       - name: govulncheck
         run: go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" ./...
+
+  migrations:
+    name: Migrations on a fresh Postgres
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        # Keep in step with deploy/docker-compose.yml.
+        image: postgres:17.2-alpine
+        env:
+          POSTGRES_DB: stoa
+          POSTGRES_USER: stoa_admin
+          POSTGRES_PASSWORD: ci-throwaway-admin
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U stoa_admin -d stoa"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      STOA_MIGRATE_DATABASE_URL: postgres://stoa_admin:ci-throwaway-admin@localhost:5432/stoa?sslmode=disable
+      STOA_APP_DB_PASSWORD: ci-throwaway-app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: backend/go.sum
+      - name: Build
+        working-directory: backend
+        run: go build -o "$RUNNER_TEMP/stoa" ./cmd/stoa
+      - name: migrate up, twice (second run must be a no-op)
+        shell: bash
+        run: |
+          "$RUNNER_TEMP/stoa" migrate up
+          out=$("$RUNNER_TEMP/stoa" migrate up)
+          grep -q "no pending migrations" <<<"$out"
+          "$RUNNER_TEMP/stoa" migrate status
+      - name: Runtime role cannot bypass RLS or rewrite ledgers
+        shell: bash
+        env:
+          PGHOST: localhost
+          PGDATABASE: stoa
+        run: |
+          admin() { PGUSER=stoa_admin PGPASSWORD=ci-throwaway-admin psql -v ON_ERROR_STOP=1 -tAc "$1"; }
+          flags=$(admin "SELECT r.rolsuper OR r.rolbypassrls OR EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.member = r.oid)
+                         FROM pg_roles r WHERE r.rolname = 'stoa_app'")
+          [ "$flags" = "f" ] || { echo "stoa_app is superuser, BYPASSRLS or a member of another role"; exit 1; }
+          # Every table with a tenant_id column must have forced RLS and a tenant_isolation policy.
+          unprotected=$(admin "SELECT string_agg(c.relname, ', ') FROM pg_class c
+              JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public'
+              JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped
+              WHERE c.relkind = 'r' AND NOT (c.relrowsecurity AND c.relforcerowsecurity
+                AND EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid AND p.polname = 'tenant_isolation'))")
+          [ -z "$unprotected" ] || { echo "tenant tables without forced RLS + tenant_isolation: $unprotected"; exit 1; }
+          # SECURITY DEFINER functions run as their owner, so PUBLIC must never be able to call them.
+          open_definers=$(admin "SELECT string_agg(p.proname, ', ') FROM pg_proc p
+              JOIN pg_namespace n ON n.oid = p.pronamespace AND n.nspname = 'public'
+              WHERE p.prosecdef AND has_function_privilege('public', p.oid, 'EXECUTE')")
+          [ -z "$open_definers" ] || { echo "SECURITY DEFINER functions callable by PUBLIC: $open_definers"; exit 1; }
+          app() { PGUSER=stoa_app PGPASSWORD=ci-throwaway-app psql -v ON_ERROR_STOP=1 -qc "$1"; }
+          # Positive control: the role can log in and read, so a denial below means a missing grant.
+          app "SELECT count(*) FROM tenants" >/dev/null
+          app "SELECT count(*) FROM stoa_resolve_verified_host('ci.invalid')" >/dev/null
+          # Privileges are checked at plan time, so WHERE false still hits them.
+          for sql in "UPDATE stock_moves SET tenant_id = tenant_id WHERE false" \
+                     "DELETE FROM audit_logs WHERE false" \
+                     "SELECT 1 FROM goose_db_version LIMIT 1"; do
+            if err=$(app "$sql" 2>&1); then
+              echo "stoa_app was allowed: $sql"; exit 1
+            fi
+            grep -q "permission denied" <<<"$err" || { echo "unexpected error for $sql: $err"; exit 1; }
+          done
+      - name: migrate up refuses a runtime role that belongs to another role
+        shell: bash
+        run: |
+          export PGHOST=localhost PGDATABASE=stoa PGUSER=stoa_admin PGPASSWORD=ci-throwaway-admin
+          psql -v ON_ERROR_STOP=1 -qc "GRANT pg_read_all_data TO stoa_app"
+          if "$RUNNER_TEMP/stoa" migrate up; then echo "migrate up accepted a role with memberships"; exit 1; fi
+          psql -v ON_ERROR_STOP=1 -qc "REVOKE pg_read_all_data FROM stoa_app"
+          "$RUNNER_TEMP/stoa" migrate up
 
   secrets:
     name: Secret scan (gitleaks)
@@ -76,7 +156,7 @@ jobs:
           STOA_BIND=127.0.0.1 STOA_PORT=8880 STOA_TRUSTED_PROXY=127.0.0.1/32 \
             docker compose --env-file ../.env -f docker-compose.yml -f compose.tunnel.yml config -q
       - name: Host scripts pass shellcheck
-        run: shellcheck deploy/host/stoa-deploy deploy/host/install.sh deploy/postgres-init/*.sh
+        run: shellcheck deploy/host/stoa-deploy deploy/host/install.sh
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:

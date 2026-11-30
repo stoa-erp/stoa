@@ -6,16 +6,17 @@
 #
 # Commands (from SSH_ORIGINAL_COMMAND, or extra args when an admin runs it locally):
 #   deploy <ghcr.io/stoa-erp/stoa@sha256:...> <git-sha>
-#       stdin: line 1 = short-lived GHCR read token, rest = gzip tar of backend/migrations/
+#       stdin: one line, a short-lived GHCR read token
 #   rollback   switch back to the previous release
 #   status     print the current release
 #
 # The compose and Caddy files are NOT taken from CI. They live root-owned in
 # /etc/stoa/deploy (installed by deploy/host/install.sh), so whoever can push to a
-# branch controls the image and the migration SQL, never the container config.
+# branch controls the image (app code and its embedded migrations), never the
+# container config. The compose `migrate` service runs the migrations before `stoa`.
 #
 # Layout per environment: <root>/.env (secrets, kept by hand),
-# <root>/releases/<git-sha>/{IMAGE,migrations/}, <root>/current -> releases/<git-sha>.
+# <root>/releases/<git-sha>/IMAGE, <root>/current -> releases/<git-sha>.
 set -euo pipefail
 umask 077
 
@@ -24,8 +25,6 @@ readonly IMAGE_RE='^ghcr\.io/stoa-erp/stoa@sha256:[0-9a-f]{64}$'
 readonly SHA_RE='^[0-9a-f]{40}$'
 readonly COMPOSE_DIR=/etc/stoa/deploy
 readonly KEEP_RELEASES=5
-readonly MAX_BUNDLE_BYTES=$((5 * 1024 * 1024))
-readonly MAX_UNPACKED_BYTES=$((50 * 1024 * 1024))
 
 die() { echo "stoa-deploy: $*" >&2; exit 1; }
 
@@ -42,11 +41,8 @@ read -r verb image sha extra <<<"$cmdline"
 [[ -f $root/.env ]] || die "$root/.env missing; create it before the first deploy"
 [[ -f $COMPOSE_DIR/compose.tunnel.yml ]] || die "$COMPOSE_DIR missing; run deploy/host/install.sh as root"
 
-# The migrations path goes through the `current` symlink, so the compose config stays
-# the same across releases and postgres is not recreated on every deploy.
 compose() {
-  (cd "$COMPOSE_DIR" && STOA_IMAGE=$1 STOA_MIGRATIONS_DIR=$root/current/migrations \
-    docker compose -p "$project" --env-file "$root/.env" \
+  (cd "$COMPOSE_DIR" && STOA_IMAGE=$1 docker compose -p "$project" --env-file "$root/.env" \
     -f docker-compose.yml -f compose.tunnel.yml "${@:2}")
 }
 
@@ -65,8 +61,7 @@ activate() {
 # Release dirs, newest first by mtime (deploy and rollback `touch` the one they activate).
 releases_newest_first() {
   [[ -d $root/releases ]] || return 0
-  find "$root/releases" -mindepth 1 -maxdepth 1 -type d ! -name '*.incoming' -printf '%T@ %p\n' \
-    | sort -rn | cut -d' ' -f2-
+  find "$root/releases" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' | sort -rn | cut -d' ' -f2-
 }
 
 previous_release() {
@@ -94,32 +89,6 @@ case "$verb" in
     fi
     release=$root/releases/$sha
 
-    # Unpack next to the target, then swap, so redeploying the live sha never leaves the
-    # running stack without its files. Both the gzip and the unpacked size are capped.
-    # Releases hold no secrets and postgres (uid 70) must read the SQL: umask 022.
-    incoming=$release.incoming
-    rm -rf "$incoming"
-    if ! (
-      umask 022
-      mkdir -p "$incoming/unpack"
-      head -c "$MAX_BUNDLE_BYTES" | gzip -dc | head -c "$MAX_UNPACKED_BYTES" \
-        | tar -x --no-same-owner --no-same-permissions -C "$incoming/unpack"
-    ); then
-      rm -rf "$incoming"
-      die "could not unpack the migrations bundle"
-    fi
-    if [[ ! -d $incoming/unpack/backend/migrations ]]; then
-      rm -rf "$incoming"
-      die "bundle is missing backend/migrations/"
-    fi
-    # Keep only the migrations; anything else in the bundle is dropped unread.
-    mv "$incoming/unpack/backend/migrations" "$incoming/migrations"
-    rm -rf "$incoming/unpack"
-    echo "$image" >"$incoming/IMAGE"
-    rm -rf "$release"
-    mv "$incoming" "$release"
-    touch "$release"
-
     # Throwaway docker config: the token dies with the job and never lands in ~/.docker.
     DOCKER_CONFIG=$(mktemp -d)
     export DOCKER_CONFIG
@@ -128,9 +97,14 @@ case "$verb" in
     unset token
     docker pull -q "$image" >/dev/null
 
+    # Only after a successful pull, so `rollback` never picks a release that never ran.
+    mkdir -p "$release"
+    echo "$image" >"$release/IMAGE"
+    touch "$release"
+
     if ! activate "$release"; then
       compose "$image" ps >&2 || true
-      compose "$image" logs --tail 50 stoa caddy >&2 || true
+      compose "$image" logs --tail 50 migrate stoa caddy >&2 || true
       if [[ $live == "$release" ]]; then
         # Same sha redeployed: put back the image that was running.
         echo "$live_image" >"$release/IMAGE"

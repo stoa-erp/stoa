@@ -5,6 +5,8 @@ All notable changes to Stoa are documented in this file. Format follows [Keep a 
 ## [Unreleased]
 
 ### Added
+- `stoa migrate up|status|baseline`: goose migrations embedded in the binary, run as the admin role, which also keep the `stoa_app` role and its grants up to date. The role password is sent as a SCRAM-SHA-256 verifier, and an existing role that belongs to another role or owns objects is refused.
+- CI job that runs the migrations twice on a fresh Postgres and fails if the runtime role can bypass RLS, rewrite the ledgers, or if any `tenant_id` table lacks forced RLS and its policy.
 - CI on GitHub Actions (`.github/workflows/ci.yml`): gofmt, go vet, `go test -race`, govulncheck, gitleaks, shellcheck, a compose config check and a Docker build. All actions are pinned to commit SHAs.
 - Automatic deploys (`.github/workflows/deploy.yml`): `dev` goes to the dev environment and `main` to production. Each commit's image goes to GHCR (`ghcr.io/stoa-erp/stoa`). It is deployed by digest over Tailscale SSH through a forced-command host script (`deploy/host/stoa-deploy`) that waits for health checks and restores the previous release on failure.
 - Host-owned deploy config: `deploy/host/install.sh` installs the compose files, Caddy config and Postgres init into root-owned `/etc/stoa/deploy`. CI ships only the image digest and the migration SQL, so a push can't change container config.
@@ -21,9 +23,11 @@ All notable changes to Stoa are documented in this file. Format follows [Keep a 
 - Established dual licensing: AGPL-3.0 for `stoa-core` (`LICENSE`) and MIT for the Plugin SDK (`sdk/LICENSE`).
 
 ### Changed
+- `stoa_resolve_verified_host` (SECURITY DEFINER) is no longer executable by every role, only by the runtime role (`00002_restrict_host_resolver.sql`). Functions added by later migrations start without EXECUTE for PUBLIC, and the runtime role's EXECUTE grants are an explicit list instead of every function in `public`.
 - Contributors now branch from and open pull requests against `dev` (`CONTRIBUTING.md`).
 - Builder image moved from Go 1.24.4 (out of support; govulncheck found 36 reachable stdlib vulnerabilities) to Go 1.26.11.
-- The `stoa` compose service runs `${STOA_IMAGE:-stoa:local}`, and the migrations mount reads `${STOA_MIGRATIONS_DIR:-../backend/migrations}`, so the same file works for local builds and for CI deploys.
+- The `stoa` compose service runs `${STOA_IMAGE:-stoa:local}`, so the same file works for local builds and for CI deploys.
+- Migrations run in a one-shot compose `migrate` service that `stoa` waits for, replacing `deploy/postgres-init/02-create-app-role.sh` and the initdb mount, so schema changes now reach existing databases. Databases created by the old mount need `stoa migrate baseline` once. CI deploys no longer upload migration files.
 - The internal-path block and security headers moved into `deploy/caddy-common.caddy`, which both Caddyfiles import.
 
 ### Fixed
