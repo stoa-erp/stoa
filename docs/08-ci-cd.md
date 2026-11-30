@@ -136,16 +136,17 @@ Then create an OAuth client with the `auth_keys` (write) scope, limited to tag `
 
 ### GitHub
 
-Put every secret in an environment, not at repo level. A repo-level secret is readable by a workflow on any branch.
+Put every secret in an environment, not at repo level: a repo-level secret is readable by a workflow on any branch. `DEPLOY_HOST` and `DEPLOY_KNOWN_HOSTS` are secrets rather than variables because run logs of a public repo are public and only secrets are masked.
 
 | Where | Name | Value |
 |---|---|---|
-| Repo variable | `DEPLOY_HOST` | host's tailnet IP |
-| Repo variable | `DEPLOY_KNOWN_HOSTS` | `ssh-keyscan -t ed25519 <DEPLOY_HOST>` output line |
-| Environment `dev`, deployment branches: `dev` only | secret `DEPLOY_SSH_KEY` | dev private key |
+| Environment `dev`, deployment branches: `dev` only | secret `DEPLOY_HOST` | host's tailnet IP |
+| | secret `DEPLOY_KNOWN_HOSTS` | `ssh-keyscan -t ed25519 <DEPLOY_HOST>` output line |
+| | secret `DEPLOY_SSH_KEY` | dev private key |
 | | secrets `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET` | Tailscale OAuth client |
 | | variable `PUBLIC_URL` | dev site URL |
-| Environment `production`, deployment branches: `main` only (no tags) | secret `DEPLOY_SSH_KEY` | prod private key |
+| Environment `production`, deployment branches: `main` only (no tags) | secrets `DEPLOY_HOST`, `DEPLOY_KNOWN_HOSTS` | same as dev |
+| | secret `DEPLOY_SSH_KEY` | prod private key |
 | | secrets `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET` | Tailscale OAuth client |
 | | variable `PUBLIC_URL` | production site URL |
 
