@@ -1,0 +1,170 @@
+#!/usr/bin/env bash
+# Forced SSH command that GitHub Actions runs on the docker host. Each CI key is pinned
+# to one environment in ~stoa-deploy/.ssh/authorized_keys, so the dev key cannot touch prod:
+#
+#   restrict,from="100.64.0.0/10,fd7a:115c:a1e0::/48",command="/usr/local/bin/stoa-deploy dev" ssh-ed25519 AAAA... gha-stoa-dev
+#
+# Commands (from SSH_ORIGINAL_COMMAND, or extra args when an admin runs it locally):
+#   deploy <ghcr.io/stoa-erp/stoa@sha256:...> <git-sha>
+#       stdin: line 1 = short-lived GHCR read token, rest = gzip tar of backend/migrations/
+#   rollback   switch back to the previous release
+#   status     print the current release
+#
+# The compose and Caddy files are NOT taken from CI. They live root-owned in
+# /etc/stoa/deploy (installed by deploy/host/install.sh), so whoever can push to a
+# branch controls the image and the migration SQL, never the container config.
+#
+# Layout per environment: <root>/.env (secrets, kept by hand),
+# <root>/releases/<git-sha>/{IMAGE,migrations/}, <root>/current -> releases/<git-sha>.
+set -euo pipefail
+umask 077
+
+# Only official images are accepted. A fork that deploys its own builds changes this line.
+readonly IMAGE_RE='^ghcr\.io/stoa-erp/stoa@sha256:[0-9a-f]{64}$'
+readonly SHA_RE='^[0-9a-f]{40}$'
+readonly COMPOSE_DIR=/etc/stoa/deploy
+readonly KEEP_RELEASES=5
+readonly MAX_BUNDLE_BYTES=$((5 * 1024 * 1024))
+readonly MAX_UNPACKED_BYTES=$((50 * 1024 * 1024))
+
+die() { echo "stoa-deploy: $*" >&2; exit 1; }
+
+case "${1:-}" in
+  dev)  root=/opt/stoa-dev project=stoa-dev ;;
+  prod) root=/opt/stoa     project=stoa ;;
+  *)    die "first argument must be dev or prod" ;;
+esac
+shift
+
+cmdline=${SSH_ORIGINAL_COMMAND:-$*}
+read -r verb image sha extra <<<"$cmdline"
+[[ -z ${extra:-} ]] || die "too many arguments"
+[[ -f $root/.env ]] || die "$root/.env missing; create it before the first deploy"
+[[ -f $COMPOSE_DIR/compose.tunnel.yml ]] || die "$COMPOSE_DIR missing; run deploy/host/install.sh as root"
+
+# The migrations path goes through the `current` symlink, so the compose config stays
+# the same across releases and postgres is not recreated on every deploy.
+compose() {
+  (cd "$COMPOSE_DIR" && STOA_IMAGE=$1 STOA_MIGRATIONS_DIR=$root/current/migrations \
+    docker compose -p "$project" --env-file "$root/.env" \
+    -f docker-compose.yml -f compose.tunnel.yml "${@:2}")
+}
+
+point_current() {
+  ln -sfn "$1" "$root/current.tmp" && mv -T "$root/current.tmp" "$root/current"
+}
+
+# Explicit returns: set -e is off inside a function called from an `if` condition.
+activate() {
+  local release=$1 img
+  img=$(<"$release/IMAGE") || return 1
+  point_current "$release" || return 1
+  compose "$img" up -d --no-build --remove-orphans --wait --wait-timeout 180 || return 1
+}
+
+# Release dirs, newest first by mtime (deploy and rollback `touch` the one they activate).
+releases_newest_first() {
+  [[ -d $root/releases ]] || return 0
+  find "$root/releases" -mindepth 1 -maxdepth 1 -type d ! -name '*.incoming' -printf '%T@ %p\n' \
+    | sort -rn | cut -d' ' -f2-
+}
+
+previous_release() {
+  local cur d
+  cur=$(readlink -f "$root/current" 2>/dev/null || true)
+  while read -r d; do
+    if [[ $(readlink -f "$d") != "$cur" && -f $d/IMAGE ]]; then
+      echo "$d"
+      return 0
+    fi
+  done < <(releases_newest_first)
+}
+
+case "$verb" in
+  deploy)
+    [[ $image =~ $IMAGE_RE ]] || die "image must be a ghcr.io/stoa-erp/stoa digest reference"
+    [[ $sha =~ $SHA_RE ]] || die "git sha must be 40 hex characters"
+
+    IFS= read -r token || die "missing registry token on stdin"
+    # The release that is live right now; a failed deploy goes back to exactly this one.
+    live='' live_image=''
+    if [[ -f $root/current/IMAGE ]]; then
+      live=$(readlink -f "$root/current")
+      live_image=$(<"$live/IMAGE")
+    fi
+    release=$root/releases/$sha
+
+    # Unpack next to the target, then swap, so redeploying the live sha never leaves the
+    # running stack without its files. Both the gzip and the unpacked size are capped.
+    # Releases hold no secrets and postgres (uid 70) must read the SQL: umask 022.
+    incoming=$release.incoming
+    rm -rf "$incoming"
+    if ! (
+      umask 022
+      mkdir -p "$incoming/unpack"
+      head -c "$MAX_BUNDLE_BYTES" | gzip -dc | head -c "$MAX_UNPACKED_BYTES" \
+        | tar -x --no-same-owner --no-same-permissions -C "$incoming/unpack"
+    ); then
+      rm -rf "$incoming"
+      die "could not unpack the migrations bundle"
+    fi
+    if [[ ! -d $incoming/unpack/backend/migrations ]]; then
+      rm -rf "$incoming"
+      die "bundle is missing backend/migrations/"
+    fi
+    # Keep only the migrations; anything else in the bundle is dropped unread.
+    mv "$incoming/unpack/backend/migrations" "$incoming/migrations"
+    rm -rf "$incoming/unpack"
+    echo "$image" >"$incoming/IMAGE"
+    rm -rf "$release"
+    mv "$incoming" "$release"
+    touch "$release"
+
+    # Throwaway docker config: the token dies with the job and never lands in ~/.docker.
+    DOCKER_CONFIG=$(mktemp -d)
+    export DOCKER_CONFIG
+    trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+    printf '%s' "$token" | docker login ghcr.io -u stoa-deploy --password-stdin >/dev/null
+    unset token
+    docker pull -q "$image" >/dev/null
+
+    if ! activate "$release"; then
+      compose "$image" ps >&2 || true
+      compose "$image" logs --tail 50 stoa caddy >&2 || true
+      if [[ $live == "$release" ]]; then
+        # Same sha redeployed: put back the image that was running.
+        echo "$live_image" >"$release/IMAGE"
+        echo "stoa-deploy: redeploy unhealthy, restoring the previous image of $sha" >&2
+        activate "$release" || echo "stoa-deploy: restore failed too, check the stack by hand" >&2
+      else
+        if [[ -n $live ]]; then
+          echo "stoa-deploy: new release unhealthy, restoring $(basename "$live")" >&2
+          activate "$live" || echo "stoa-deploy: restore failed too, check the stack by hand" >&2
+        else
+          rm -f "$root/current"
+        fi
+        # Drop the bad release so a later `rollback` cannot pick it.
+        rm -rf "$release"
+      fi
+      die "deploy of $sha failed"
+    fi
+
+    releases_newest_first | tail -n +$((KEEP_RELEASES + 1)) | xargs -r rm -rf
+    echo "deployed $sha ($image) to $project"
+    ;;
+  rollback)
+    prev=$(previous_release)
+    [[ -n $prev ]] || die "no previous release to roll back to"
+    activate "$prev"
+    touch "$prev"
+    echo "rolled back $project to $(basename "$prev") ($(<"$prev/IMAGE"))"
+    ;;
+  status)
+    [[ -f $root/current/IMAGE ]] || die "nothing deployed yet"
+    cur=$(readlink -f "$root/current")
+    echo "$project $(basename "$cur") $(<"$cur/IMAGE")"
+    ;;
+  *)
+    die "unknown command '${verb:-}'; use deploy, rollback or status"
+    ;;
+esac

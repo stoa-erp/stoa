@@ -1,0 +1,21 @@
+# Override for hosts behind a Cloudflare Tunnel (or any TLS-terminating proxy that sets
+# Cf-Connecting-Ip). Caddy serves plain HTTP on one private address instead of
+# claiming public ports 80/443 and running ACME.
+#
+#   docker compose -f docker-compose.yml -f compose.tunnel.yml up -d
+#
+# STOA_BIND: an address the tunnel connector can reach (a private LAN IP, not 0.0.0.0).
+# STOA_PORT: unique per stack when several run on one host (e.g. one for prod, one for dev).
+# STOA_TRUSTED_PROXY: the connector's address in CIDR form (e.g. 10.0.0.6/32). Only it
+# may set the client IP through Cf-Connecting-Ip.
+services:
+  caddy:
+    environment:
+      STOA_TRUSTED_PROXY: ${STOA_TRUSTED_PROXY:?STOA_TRUSTED_PROXY required}
+    ports: !override
+      - "${STOA_BIND:?STOA_BIND required}:${STOA_PORT:?STOA_PORT required}:80"
+    volumes: !override
+      - ./Caddyfile.tunnel:/etc/caddy/Caddyfile:ro
+      - ./caddy-common.caddy:/etc/caddy/common.caddy:ro
+      - caddy-data:/data
+      - caddy-config:/config

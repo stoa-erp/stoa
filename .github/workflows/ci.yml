@@ -1,0 +1,87 @@
+name: CI
+
+# Runs on every PR into dev/main (and by hand). Pushes to dev and main run this same
+# workflow through deploy.yml (workflow_call) before deploying.
+on:
+  pull_request:
+    branches: [dev, main]
+  workflow_call:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Must match the builder stage in deploy/Dockerfile; the `go` job fails if they drift.
+  GO_VERSION: "1.26.11"
+  GOVULNCHECK_VERSION: "v1.9.0"
+  GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+
+jobs:
+  go:
+    name: Go fmt, vet, test, vulncheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          # No go.sum yet (zero dependencies); turn caching on once one exists.
+          cache: false
+      - name: Go version matches Dockerfile
+        run: grep -q "^FROM golang:${GO_VERSION}-" ../deploy/Dockerfile
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -s -l .)
+          if [ -n "$unformatted" ]; then echo "Run make fmt:"; echo "$unformatted"; exit 1; fi
+      - run: go vet ./...
+      - run: go test -race ./...
+      - name: govulncheck
+        run: go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" ./...
+
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: docker run --rm -v "$PWD:/repo" "$GITLEAKS_IMAGE" git /repo --redact --no-banner
+
+  image:
+    name: Docker image and compose config
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compose files parse (base and tunnel override)
+        working-directory: deploy
+        run: |
+          cp ../.env.example ../.env
+          docker compose --env-file ../.env -f docker-compose.yml config -q
+          STOA_BIND=127.0.0.1 STOA_PORT=8880 STOA_TRUSTED_PROXY=127.0.0.1/32 \
+            docker compose --env-file ../.env -f docker-compose.yml -f compose.tunnel.yml config -q
+      - name: Host scripts pass shellcheck
+        run: shellcheck deploy/host/stoa-deploy deploy/host/install.sh deploy/postgres-init/*.sh
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/Dockerfile
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

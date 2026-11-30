@@ -9,21 +9,8 @@
 {$STOA_BASE_DOMAIN} {
 	encode zstd gzip
 
-	# Never expose internal control/readiness endpoints publicly
-	@internal path /internal/* /readyz
-	respond @internal 404
-
-	header {
-		Strict-Transport-Security "max-age=31536000; includeSubDomains"
-		X-Content-Type-Options nosniff
-		X-Frame-Options DENY
-		Referrer-Policy strict-origin-when-cross-origin
-		Cross-Origin-Opener-Policy same-origin
-		Cross-Origin-Resource-Policy same-origin
-		Permissions-Policy "camera=(), microphone=(), geolocation=()"
-		Content-Security-Policy "default-src 'self'; frame-ancestors 'none'"
-		-Server
-	}
+	# Shared with Caddyfile.tunnel: internal-path block and security headers.
+	import common.caddy
 
 	reverse_proxy stoa:8080 {
 		header_up X-Real-IP {remote_host}

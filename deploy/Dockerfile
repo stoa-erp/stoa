@@ -1,5 +1,6 @@
 # Multi-stage hardened Go build for Stoa Core
-FROM golang:1.24.4-alpine3.21 AS builder
+# Keep in sync with GO_VERSION in .github/workflows/ci.yml (CI checks this).
+FROM golang:1.26.11-alpine3.23 AS builder
 
 WORKDIR /src
 

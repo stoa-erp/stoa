@@ -1,6 +1,6 @@
 # 06 · Technical RFC: M1 Foundation, RLS & Append-Only Ledgers
 
-Status: approved for M1 implementation (Tracking ticket: `STOA-1`).
+Status: approved for M1 implementation.
 
 ## 1. Go Modular Monolith Structure
 

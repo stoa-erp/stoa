@@ -64,7 +64,7 @@ func main() {
 		writeJSON(logger, w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, _ *http.Request) {
-		// TODO(STOA-1): verify PostgreSQL (non-superuser role check) and S3/RustFS connectivity.
+		// TODO(M1): verify PostgreSQL (non-superuser role check) and S3/RustFS connectivity.
 		writeJSON(logger, w, http.StatusOK, map[string]string{"status": "ready"})
 	})
 
