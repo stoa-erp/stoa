@@ -7,12 +7,16 @@
 --   4. Append-only Stock Ledger and Audit Logs (blocking UPDATE, DELETE, and TRUNCATE).
 --   5. Idempotency key store for offline-first POS and plugin write retries.
 
+-- +goose Up
+
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 -- Returns the active tenant UUID from session config (SET LOCAL app.current_tenant = '...').
+-- +goose StatementBegin
 CREATE OR REPLACE FUNCTION stoa_current_tenant_id() RETURNS uuid AS $$
     SELECT NULLIF(current_setting('app.current_tenant', true), '')::uuid;
 $$ LANGUAGE sql STABLE;
+-- +goose StatementEnd
 
 -- 1. Platform kernel (tenants, custom domains, org hierarchy, users, audit, idempotency)
 
@@ -38,6 +42,7 @@ CREATE TABLE tenant_domains (
 
 -- Narrow pre-auth host resolver for shared_cell mode: exposes only verified (tenant_id, deploy_mode)
 -- without granting the runtime role bypass access to tenant_domains or verify_token.
+-- +goose StatementBegin
 CREATE OR REPLACE FUNCTION stoa_resolve_verified_host(p_hostname text)
 RETURNS TABLE(tenant_id uuid, deploy_mode text)
 LANGUAGE sql
@@ -52,6 +57,7 @@ AS $$
       AND td.verified_at IS NOT NULL
     LIMIT 1;
 $$;
+-- +goose StatementEnd
 
 CREATE TABLE companies (
     id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -212,6 +218,7 @@ CREATE INDEX idx_journal_lines_entry ON journal_lines(tenant_id, journal_entry_i
 CREATE INDEX idx_journal_lines_account ON journal_lines(tenant_id, account_id);
 
 -- Enforce draft-only insertion, balanced double-entry posting, and immutability of posted/reversed entries.
+-- +goose StatementBegin
 CREATE OR REPLACE FUNCTION enforce_journal_invariants() RETURNS trigger AS $$
 DECLARE
     total_debit   numeric(20, 4);
@@ -299,11 +306,13 @@ BEGIN
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
+-- +goose StatementEnd
 
 CREATE TRIGGER trg_journal_entries_invariants
 BEFORE INSERT OR UPDATE OR DELETE ON journal_entries
 FOR EACH ROW EXECUTE FUNCTION enforce_journal_invariants();
 
+-- +goose StatementBegin
 CREATE OR REPLACE FUNCTION prevent_posted_journal_line_mutation() RETURNS trigger AS $$
 DECLARE
     old_status text;
@@ -334,6 +343,7 @@ BEGIN
     RETURN COALESCE(NEW, OLD);
 END;
 $$ LANGUAGE plpgsql;
+-- +goose StatementEnd
 
 CREATE TRIGGER trg_journal_lines_immutable
 BEFORE INSERT OR UPDATE OR DELETE ON journal_lines
@@ -388,17 +398,21 @@ CREATE TABLE stock_moves (
 
 CREATE INDEX idx_stock_moves_lookup ON stock_moves(tenant_id, warehouse_id, product_id, created_at);
 
+-- +goose StatementBegin
 CREATE OR REPLACE FUNCTION prevent_append_only_mutation() RETURNS trigger AS $$
 BEGIN
     RAISE EXCEPTION 'table % is append-only; insert a compensating adjustment row instead', TG_TABLE_NAME;
 END;
 $$ LANGUAGE plpgsql;
+-- +goose StatementEnd
 
+-- +goose StatementBegin
 CREATE OR REPLACE FUNCTION prevent_ledger_truncate() RETURNS trigger AS $$
 BEGIN
     RAISE EXCEPTION 'TRUNCATE is forbidden on ledger/audit table %', TG_TABLE_NAME;
 END;
 $$ LANGUAGE plpgsql;
+-- +goose StatementEnd
 
 CREATE TRIGGER trg_stock_moves_append_only
 BEFORE UPDATE OR DELETE ON stock_moves
@@ -441,6 +455,7 @@ CREATE TABLE installed_plugins (
 
 -- 5. Row-Level Security (mandatory multi-tenant isolation)
 
+-- +goose StatementBegin
 DO $$
 DECLARE
     tbl text;
@@ -460,3 +475,4 @@ BEGIN
         );
     END LOOP;
 END $$;
+-- +goose StatementEnd

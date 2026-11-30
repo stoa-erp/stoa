@@ -23,7 +23,7 @@ Pull requests from forks run CI with a read-only token and no secrets. Nothing i
 
 1. **verify**: calls `ci.yml`.
 2. **image**: builds once, pushes `ghcr.io/stoa-erp/stoa:sha-<commit>` and `:<branch>`, and outputs the digest.
-3. **deploy**: a GitHub-hosted runner joins your Tailscale tailnet as `tag:ci`, then SSHes to `stoa-deploy@$DEPLOY_HOST`. stdin carries a short-lived GHCR read token, then a tarball of `backend/migrations/`. The command is only `deploy <image@digest> <sha>`.
+3. **deploy**: a GitHub-hosted runner joins your Tailscale tailnet as `tag:ci`, then SSHes to `stoa-deploy@$DEPLOY_HOST`. stdin carries a short-lived GHCR read token and nothing else. The command is only `deploy <image@digest> <sha>`.
 4. **smoke test**: `GET $PUBLIC_URL/healthz` must return 200.
 
 Production is picked by `github.ref == 'refs/heads/main'`, not `ref_name`, so a tag named `main` can't select it.
@@ -34,9 +34,9 @@ Merging `dev` into `main` builds the image again, because the merge commit is a 
 
 ### What CI can and cannot change
 
-CI sends exactly two things: an image digest and the migration SQL. The compose files, Caddy config and Postgres init script live root-owned in `/etc/stoa/deploy`. They are installed from a reviewed checkout by [`deploy/host/install.sh`](../deploy/host/install.sh), and anything else in the bundle is dropped unread.
+CI sends an image digest and a git sha on the command line, and a short-lived registry token on stdin. The migrations are embedded in the image. The compose files and Caddy config live root-owned in `/etc/stoa/deploy`, installed from a reviewed checkout by [`deploy/host/install.sh`](../deploy/host/install.sh).
 
-`stoa-deploy` is in the `docker` group, which is root on the host. If CI could ship a compose file, anyone who can push to `dev` could mount `/opt/stoa` or the docker socket and take over prod. As it stands, a `dev` push controls only what runs inside a `read_only`, `cap_drop: ALL` container with no host mounts.
+`stoa-deploy` is in the `docker` group, which is root on the host. If CI could ship a compose file, anyone who can push to `dev` could mount `/opt/stoa` or the docker socket and take over prod. As it stands, a push controls only what runs inside `read_only`, `cap_drop: ALL` containers with no host mounts, for that branch's environment. One of those containers, `migrate`, connects to that environment's database as the Postgres superuser (see [Known limits](#known-limits)).
 
 Each CI key is pinned in `~stoa-deploy/.ssh/authorized_keys` (owned by root, so the deploy user can't edit it). A line looks like this:
 
@@ -46,7 +46,7 @@ restrict,from="100.64.0.0/10,fd7a:115c:a1e0::/48",command="/usr/local/bin/stoa-d
 
 The two ranges are Tailscale's address space. The dev key can't deploy to prod, neither key can open a shell, and logins from addresses outside Tailscale's ranges are refused.
 
-After changing [`deploy/host/stoa-deploy`](../deploy/host/stoa-deploy), `deploy/*.yml`, `deploy/Caddyfile*`, `deploy/caddy-common.caddy` or `deploy/postgres-init/`, run this on the host as root, from the merged commit:
+After changing [`deploy/host/stoa-deploy`](../deploy/host/stoa-deploy), `deploy/*.yml`, `deploy/Caddyfile*`, or `deploy/caddy-common.caddy`, run this on the host as root, from the merged commit:
 
 ```bash
 deploy/host/install.sh
@@ -57,14 +57,27 @@ Then re-run the latest deploy job so the stacks pick up the new config.
 ### What a deploy does
 
 1. Checks that the image is a `ghcr.io/stoa-erp/stoa@sha256:…` digest and the sha is 40 hex characters. Extra arguments are rejected.
-2. Unpacks the migrations into `<dir>/releases/<sha>/migrations`. The input is capped at 5 MB gzipped and 50 MB unpacked, and the files are swapped into place, so redeploying the live sha never deletes files the running stack uses.
+2. Writes the image reference to `<dir>/releases/<sha>/IMAGE`.
 3. Pulls the image with a throwaway `DOCKER_CONFIG`, so the token never reaches `~/.docker`.
-4. Points `<dir>/current` at the release, then runs `docker compose -p <project> -f docker-compose.yml -f compose.tunnel.yml up -d --wait` in `/etc/stoa/deploy`.
+4. Points `<dir>/current` at the release, then runs `docker compose -p <project> -f docker-compose.yml -f compose.tunnel.yml up -d --wait` in `/etc/stoa/deploy`. The one-shot `migrate` service runs `stoa migrate up` first; `stoa` only starts if it exits 0.
 5. Keeps the last 5 releases.
 
 If the stack is not healthy within 180 s, the script prints `ps` and the last 50 log lines. It then restores whatever was live before (the previous release, or the previous image when the same sha was redeployed), deletes the bad release and exits non-zero. The workflow goes red.
 
-The Postgres init mount goes through the `current` symlink, so its path never changes and Postgres is not recreated on a normal deploy. Only `stoa` restarts.
+Postgres and RustFS are not recreated on a normal deploy. Only `migrate` and `stoa` are recreated.
+
+### Migrations
+
+`stoa migrate up` applies the goose migrations embedded in the binary, connecting as the Postgres admin role (`STOA_MIGRATE_DATABASE_URL`, built from `POSTGRES_USER`/`POSTGRES_PASSWORD` in compose). It then creates or updates the runtime role `STOA_APP_DB_USER` as `NOSUPERUSER NOBYPASSRLS` and re-applies its grants, so new tables are covered without a separate step. The password is sent as a SCRAM-SHA-256 verifier, never in plaintext. An existing role that is a member of another role, or owns objects, is refused. `stoa` never gets the admin credentials; it connects as the runtime role. Because the admin password goes into a URL, `POSTGRES_USER` and `POSTGRES_PASSWORD` must be URL-safe (`openssl rand -hex 24`).
+
+A database created before the runner existed (00001 applied by the old initdb mount) has no `goose_db_version` table. Record it once, then deploy as usual:
+
+```bash
+cd /etc/stoa/deploy && STOA_IMAGE=$(cat /opt/stoa/current/IMAGE) docker compose -p stoa \
+  --env-file /opt/stoa/.env -f docker-compose.yml -f compose.tunnel.yml run --rm migrate migrate baseline
+```
+
+Use an image that has the `migrate` command (any image built after it was added). `baseline` refuses unless every 00001 tenant table has forced RLS and its `tenant_isolation` policy, so it can't mark an empty database as migrated. It doesn't take the migration lock, so run it while no deploy is in progress.
 
 ### Secrets
 
@@ -92,17 +105,16 @@ sudo -u stoa-deploy stoa-deploy prod status
 sudo -u stoa-deploy stoa-deploy prod rollback
 
 # Logs
-cd /etc/stoa/deploy && STOA_MIGRATIONS_DIR=/opt/stoa/current/migrations \
-  docker compose -p stoa --env-file /opt/stoa/.env -f docker-compose.yml -f compose.tunnel.yml logs -f stoa
+cd /etc/stoa/deploy && docker compose -p stoa --env-file /opt/stoa/.env -f docker-compose.yml -f compose.tunnel.yml logs -f stoa
 ```
 
 To redeploy a commit, re-run its **deploy** job in GitHub Actions. A re-run reuses that run's image digest.
 
 ## Known limits
 
-- **Migrations only run on a fresh database.** `00001_m1_foundation.sql` is mounted into `docker-entrypoint-initdb.d`, so new migrations won't reach an existing dev or prod DB until there is a real migration runner. Add one (e.g. goose, run as `stoa_admin` in a one-shot service) before the first schema change after M1.
-- **A failed first deploy can leave a half-initialised Postgres volume.** If initdb fails, run `docker compose -p stoa-dev … down -v` before retrying. Only do this while there is no data.
-- **Rollback is code only.** Rolling back past a schema change is not supported.
+- **`migrate` runs as the Postgres superuser.** Whoever can push to a branch runs code with superuser rights on that environment's database during the deploy (for example `COPY ... TO PROGRAM` inside the postgres container, or disabling the ledger triggers). A dedicated non-superuser owner role for migrations would close this; it needs a one-time host step to create the role and move ownership.
+- **Don't roll back to an image without `stoa migrate`.** Older binaries ignore the `migrate up` arguments and start the server, so the one-shot service never exits and the deploy times out.
+- **Rollback is code only, and migrations are forward-only.** Rolling back to an image older than the schema works only while the old code tolerates the new schema; its `migrate up` reports no pending migrations and exits 0. Write migrations that the previous release can live with (add columns, don't rename or drop them in the same release).
 - **Dev and prod on one host share one Unix user.** The boundary between them is the forced command plus the host-owned compose files, not file permissions. Give dev its own host or VM to make that separation real.
 - **Old images are not pruned.** Run `docker image prune` when disk gets tight. Images for the 5 kept releases are needed for rollback.
 
@@ -136,16 +148,17 @@ Then create an OAuth client with the `auth_keys` (write) scope, limited to tag `
 
 ### GitHub
 
-Put every secret in an environment, not at repo level. A repo-level secret is readable by a workflow on any branch.
+Put every secret in an environment, not at repo level: a repo-level secret is readable by a workflow on any branch. `DEPLOY_HOST` and `DEPLOY_KNOWN_HOSTS` are secrets rather than variables because run logs of a public repo are public and only secrets are masked.
 
 | Where | Name | Value |
 |---|---|---|
-| Repo variable | `DEPLOY_HOST` | host's tailnet IP |
-| Repo variable | `DEPLOY_KNOWN_HOSTS` | `ssh-keyscan -t ed25519 <DEPLOY_HOST>` output line |
-| Environment `dev`, deployment branches: `dev` only | secret `DEPLOY_SSH_KEY` | dev private key |
+| Environment `dev`, deployment branches: `dev` only | secret `DEPLOY_HOST` | host's tailnet IP |
+| | secret `DEPLOY_KNOWN_HOSTS` | `ssh-keyscan -t ed25519 <DEPLOY_HOST>` output line |
+| | secret `DEPLOY_SSH_KEY` | dev private key |
 | | secrets `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET` | Tailscale OAuth client |
 | | variable `PUBLIC_URL` | dev site URL |
-| Environment `production`, deployment branches: `main` only (no tags) | secret `DEPLOY_SSH_KEY` | prod private key |
+| Environment `production`, deployment branches: `main` only (no tags) | secrets `DEPLOY_HOST`, `DEPLOY_KNOWN_HOSTS` | same as dev |
+| | secret `DEPLOY_SSH_KEY` | prod private key |
 | | secrets `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET` | Tailscale OAuth client |
 | | variable `PUBLIC_URL` | production site URL |
 

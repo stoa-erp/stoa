@@ -13,12 +13,21 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/stoa-erp/stoa/internal/platform/migrate"
 	"github.com/stoa-erp/stoa/internal/platform/tenant"
 )
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "migrate" {
+		os.Exit(migrate.Main(context.Background(), os.Args[2:], migrate.Env{
+			DatabaseURL: os.Getenv("STOA_MIGRATE_DATABASE_URL"),
+			AppUser:     envOr("STOA_APP_DB_USER", "stoa_app"),
+			AppPassword: os.Getenv("STOA_APP_DB_PASSWORD"),
+		}, os.Stdout))
+	}
+
 	healthcheck := flag.Bool("healthcheck", false, "probe local /healthz endpoint and exit")
 	flag.Parse()
 
