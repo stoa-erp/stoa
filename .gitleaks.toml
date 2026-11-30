@@ -1,0 +1,10 @@
+# Default gitleaks rules plus one narrow exception: placeholder values such as
+# `replace_with_strong_s3_secret` in .env.example. Only the value is allowlisted,
+# so a real secret pasted into that file still gets flagged. (A `paths` entry would
+# exempt the whole file: gitleaks 8.30 does that even with condition = "AND".)
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Placeholder values"
+regexes = ['''^replace_with_[a-z0-9_]+$''']

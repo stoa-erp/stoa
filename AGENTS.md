@@ -1,7 +1,5 @@
 # Stoa Repository Rules
 
-Tracker: seira-mahrus (project `STOA`)
-
 ## Project Identity & Architecture Boundaries
 
 - **Product:** Stoa is an open-core modular ERP in Go (modular monolith), PostgreSQL (RLS), S3-compatible storage (RustFS default), and a React + TypeScript frontend.

@@ -46,7 +46,7 @@ make test
 make run-backend
 ```
 
-For full self-hosted Docker Compose deployment (PostgreSQL + RustFS + Caddy), see [docs/07-self-hosted-setup-guide.md](docs/07-self-hosted-setup-guide.md).
+For full self-hosted Docker Compose deployment (PostgreSQL + RustFS + Caddy), see [docs/07-self-hosted-setup-guide.md](docs/07-self-hosted-setup-guide.md). CI and the dev/production deploys are described in [docs/08-ci-cd.md](docs/08-ci-cd.md).
 
 ## Documentation
 

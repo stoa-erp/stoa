@@ -1,0 +1,16 @@
+# Imported inside the site block of Caddyfile and Caddyfile.tunnel.
+# Never expose internal control/readiness endpoints publicly
+@internal path /internal/* /readyz
+respond @internal 404
+
+header {
+	Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	X-Content-Type-Options nosniff
+	X-Frame-Options DENY
+	Referrer-Policy strict-origin-when-cross-origin
+	Cross-Origin-Opener-Policy same-origin
+	Cross-Origin-Resource-Policy same-origin
+	Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	Content-Security-Policy "default-src 'self'; frame-ancestors 'none'"
+	-Server
+}

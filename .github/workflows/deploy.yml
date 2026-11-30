@@ -1,0 +1,118 @@
+name: Deploy
+
+# push to dev  -> GitHub environment "dev"        (its PUBLIC_URL variable is the site)
+# push to main -> GitHub environment "production" (same)
+#
+# CI runs first, the image is built once per commit and pushed to GHCR, then a
+# GitHub-hosted runner joins the tailnet and hands the image digest (plus the migration
+# SQL) to the forced `stoa-deploy` command on the docker host over SSH. Compose and
+# Caddy files are never shipped from here; they are root-owned on the host.
+# See docs/08-ci-cd.md.
+on:
+  push:
+    branches: [dev, main]
+  workflow_dispatch:
+
+# One deploy per branch at a time. A newer push waits; it never cancels a deploy halfway.
+concurrency:
+  group: deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_NAME: ghcr.io/stoa-erp/stoa
+
+jobs:
+  verify:
+    # Full refs, not ref_name: a tag called `main` must never select production.
+    if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+
+  image:
+    name: Build and push image
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      ref: ${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE_NAME }}:sha-${{ github.sha }}
+            ${{ env.IMAGE_NAME }}:${{ github.ref_name }}
+          # The source label links the package to this repo, so the deploy job's
+          # GITHUB_TOKEN (packages: read) can pull it while the package stays private.
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Deploy to ${{ github.ref == 'refs/heads/main' && 'production' || 'dev' }}
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: ${{ github.ref == 'refs/heads/main' && 'production' || 'dev' }}
+      url: ${{ vars.PUBLIC_URL }}
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+      - name: Configure SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/deploy_key ~/.ssh/known_hosts
+      - name: Deploy
+        env:
+          IMAGE_REF: ${{ needs.image.outputs.ref }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # stdin: line 1 = registry token (never on the command line), then the migrations.
+          { printf '%s\n' "$GHCR_TOKEN"; tar -czf - backend/migrations; } \
+            | ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes \
+                -o ConnectTimeout=20 "stoa-deploy@${DEPLOY_HOST}" "deploy ${IMAGE_REF} ${GITHUB_SHA}"
+      - name: Smoke test through the tunnel
+        env:
+          PUBLIC_URL: ${{ vars.PUBLIC_URL }}
+        run: |
+          for _ in $(seq 1 10); do
+            if curl -fsS --max-time 10 "${PUBLIC_URL}/healthz"; then echo; exit 0; fi
+            sleep 6
+          done
+          echo "::error::${PUBLIC_URL}/healthz did not return 200"
+          exit 1

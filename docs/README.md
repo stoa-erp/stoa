@@ -11,4 +11,5 @@ Complete architecture, product, brand, and engineering documentation for **Stoa*
 | [05-brand-guidelines.md](05-brand-guidelines.md) | Design, Frontend | Locked V1 Sculpted Doric mark, Cobalt Duo palette, Sora + Plus Jakarta Sans typography, endorsed suite rules |
 | [06-rfc-m1-foundation.md](06-rfc-m1-foundation.md) | Backend Engineers | M1 technical RFC: module dependency rules, Postgres RLS role setup, append-only ledger triggers, idempotency contract, API conventions |
 | [07-self-hosted-setup-guide.md](07-self-hosted-setup-guide.md) | Operators, Self-Hosters | 5-minute Docker Compose deployment, RustFS setup, custom domain + Caddy TLS, backup/restore, upgrades, Pro license activation |
+| [08-ci-cd.md](08-ci-cd.md) | Maintainers, Ops | GitHub Actions CI, GHCR images, Tailscale + forced-SSH deploys of `dev` and `main`, rollback, one-time setup |
 | [ux-prototype.html](ux-prototype.html) | Product, Design | Interactive browser prototype of the 7-step Guided Setup Wizard, Core ERP Dashboard, Stoa POS, and Plugin Marketplace |
